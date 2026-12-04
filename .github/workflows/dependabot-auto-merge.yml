@@ -51,20 +51,22 @@ name: Dependabot auto-merge
 # afterward.
 
 on:
-  # Not `pull_request`: GitHub withholds repo-configured secrets from
-  # `pull_request`-triggered runs whose actor is `dependabot[bot]`, treating
-  # them the same as fork PRs even though Dependabot pushes branches to this
-  # same repo. That meant `secrets.DEPENDABOT_AUTOMERGE_PAT` below resolved
-  # to an empty string at runtime -- `gh` refused to run at all (exit 4,
-  # "set the GH_TOKEN environment variable") -- confirmed directly against
-  # PRs #18 and #20, both eligible npm devDependency patch/minor bumps that
-  # should have auto-merged. `pull_request_target` runs in the base repo's
-  # context instead, which does have secret access. It's safe here
-  # specifically because this job never checks out the PR's code -- it only
-  # calls `gh pr review`/`gh pr merge` against the GitHub API -- so none of
-  # the usual "don't run untrusted PR content with elevated permissions"
-  # risk that trigger normally carries applies.
-  pull_request_target:
+  # `pull_request`, not `pull_request_target`. This workflow was briefly on
+  # `pull_request_target` (so `secrets.DEPENDABOT_AUTOMERGE_PAT` would
+  # resolve), but GitHub now blocks that event by default on public
+  # repositories -- every run ended in `startup_failure` with no jobs
+  # ("GitHub restricts `pull_request_target` on public repositories by
+  # default"). Allowing it would mean loosening a repo-wide security policy
+  # for one small workflow.
+  #
+  # The original problem with `pull_request` was never that secrets are
+  # withheld outright: runs whose actor is `dependabot[bot]` read the
+  # *Dependabot* secrets store, not the Actions one, so a PAT stored only
+  # under Actions secrets resolved to an empty string (`gh` exit 4, "set the
+  # GH_TOKEN environment variable", confirmed against PRs #18 and #20).
+  # `DEPENDABOT_AUTOMERGE_PAT` must therefore exist under Settings > Secrets
+  # and variables > Dependabot.
+  pull_request:
     branches: [main]
 
 permissions:
