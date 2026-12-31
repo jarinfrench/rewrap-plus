@@ -1,0 +1,89 @@
+name: TypeScript 7 watch
+
+# Checks once a month whether the latest `typescript-eslint` accepts
+# TypeScript 7, and says so on the tracking issue when it does. Needed
+# because Dependabot was told to ignore TypeScript 7.x, so nothing else
+# would bring the upgrade up again. Delete this workflow along with the
+# issue once the upgrade lands.
+
+on:
+  schedule:
+    - cron: '0 15 1 * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  # Only for the step that re-enables this workflow.
+  actions: write
+
+# One run at a time, so two cannot both find no notice and both post one.
+concurrency:
+  group: typescript-7-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check typescript-eslint support for TypeScript 7
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: '101'
+    steps:
+      # GitHub disables schedules in a public repository after 60 days
+      # without activity. Re-enabling on each monthly run is meant to reset
+      # that clock; GitHub does not document that it does. If this is ever
+      # found disabled, re-enable it from the Actions tab.
+      - name: Keep the schedule enabled
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/typescript-7-watch.yml/enable"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.x
+
+      - name: Comment on the tracking issue if TypeScript 7 is supported
+        run: |
+          set -euo pipefail
+
+          # Closing the issue is how this gets switched off.
+          state=$(gh issue view "$ISSUE" --json state --jq .state)
+          if [ "$state" != "OPEN" ]; then
+            echo "Issue #$ISSUE is closed; nothing to do."
+            exit 0
+          fi
+
+          # The range is read for that exact version, so a release published
+          # between the two requests cannot mix them up.
+          version=$(npm view typescript-eslint version)
+          range=$(npm view "typescript-eslint@$version" peerDependencies.typescript)
+          echo "typescript-eslint $version accepts typescript $range"
+
+          # Pinned, and installed outside any project, for the range test.
+          npm install --prefix "$RUNNER_TEMP/semver" --ignore-scripts --no-audit --no-fund semver@7.8.6
+          supported=$(NODE_PATH="$RUNNER_TEMP/semver/node_modules" RANGE="$range" \
+            node -p "require('semver').intersects(process.env.RANGE, '^7.0.0')")
+          if [ "$supported" != "true" ]; then
+            echo "TypeScript 7 is not supported yet."
+            exit 0
+          fi
+
+          # The marker keeps later runs from repeating the comment. Only the
+          # workflow's own comments count: anyone can type the marker.
+          marker='<!-- typescript-7-watch -->'
+          seen=$(gh api --paginate "repos/$GH_REPO/issues/$ISSUE/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          if [ -n "$seen" ]; then
+            echo "Already reported."
+            exit 0
+          fi
+
+          # Checked again in case the issue was closed during this run.
+          state=$(gh issue view "$ISSUE" --json state --jq .state)
+          if [ "$state" != "OPEN" ]; then
+            echo "Issue #$ISSUE was closed during this run; not commenting."
+            exit 0
+          fi
+
+          gh issue comment "$ISSUE" --body "$marker
+          \`typescript-eslint\` $version now accepts TypeScript \`$range\`, which includes a 7.x version. The upgrade steps above can be tried."
