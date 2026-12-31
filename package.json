@@ -18,7 +18,7 @@
     "new-adapter": "node scripts/new-adapter.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "overrides": {
     "diff": "^9.0.0",

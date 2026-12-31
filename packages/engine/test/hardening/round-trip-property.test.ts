@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestParserManager } from '../helpers/create-test-parser-manager.js';
 import { applyTextEdits } from '../../src/apply-edits.js';

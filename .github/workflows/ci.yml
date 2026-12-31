@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Node LTS matrix: current LTS and the previous one.
-        node-version: [20.x, 22.x]
+        # Node LTS lines, starting with the one `engines.node` requires.
+        node-version: [22.x, 24.x]
 
     steps:
       - name: Check out repository
