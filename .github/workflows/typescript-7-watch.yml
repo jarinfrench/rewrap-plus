@@ -13,6 +13,13 @@ on:
 
 permissions:
   issues: write
+  # Only for the step that re-enables this workflow.
+  actions: write
+
+# One run at a time, so two cannot both find no notice and both post one.
+concurrency:
+  group: typescript-7-watch
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -23,6 +30,13 @@ jobs:
       GH_REPO: ${{ github.repository }}
       ISSUE: '101'
     steps:
+      # GitHub disables schedules in a public repository after 60 days
+      # without activity. Re-enabling on each monthly run is meant to reset
+      # that clock; GitHub does not document that it does. If this is ever
+      # found disabled, re-enable it from the Actions tab.
+      - name: Keep the schedule enabled
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/typescript-7-watch.yml/enable"
+
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -39,8 +53,10 @@ jobs:
             exit 0
           fi
 
-          range=$(npm view typescript-eslint peerDependencies.typescript)
+          # The range is read for that exact version, so a release published
+          # between the two requests cannot mix them up.
           version=$(npm view typescript-eslint version)
+          range=$(npm view "typescript-eslint@$version" peerDependencies.typescript)
           echo "typescript-eslint $version accepts typescript $range"
 
           # Pinned, and installed outside any project, for the range test.
@@ -52,12 +68,20 @@ jobs:
             exit 0
           fi
 
-          # The marker keeps later runs from repeating the comment.
+          # The marker keeps later runs from repeating the comment. Only the
+          # workflow's own comments count: anyone can type the marker.
           marker='<!-- typescript-7-watch -->'
-          seen=$(gh issue view "$ISSUE" --json comments \
-            --jq "[.comments[] | select(.body | contains(\"$marker\"))] | length")
-          if [ "$seen" != "0" ]; then
+          seen=$(gh api --paginate "repos/$GH_REPO/issues/$ISSUE/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          if [ -n "$seen" ]; then
             echo "Already reported."
+            exit 0
+          fi
+
+          # Checked again in case the issue was closed during this run.
+          state=$(gh issue view "$ISSUE" --json state --jq .state)
+          if [ "$state" != "OPEN" ]; then
+            echo "Issue #$ISSUE was closed during this run; not commenting."
             exit 0
           fi
 
