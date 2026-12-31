@@ -1,8 +1,9 @@
 /**
  * Command-line argument parsing, via `node:util`'s `parseArgs` -- stable
- * since Node 20 (this repo's own floor, `package.json`'s `engines.node`)
- * -- rather than a third-party arg-parsing dependency. Self-contained by
- * design, the same call `./config/editorconfig.ts` already made for
+ * on every Node version this repo supports (`package.json`'s
+ * `engines.node`) -- rather than a third-party arg-parsing
+ * dependency. Self-contained by design, the same call
+ * `./config/editorconfig.ts` already made for
  * `.editorconfig` and `./config/toml-subset.ts` made for
  * `pyproject.toml`: this repo reaches for "write the narrow thing
  * ourselves" over "add a dependency" whenever the narrow thing is this
